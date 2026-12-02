@@ -283,6 +283,8 @@ def record_meeting(session: Session, opp: Opportunity, *, user_id: int | None, m
     if met_on > today():
         raise CrmError("Görüş tarixi gələcəkdə ola bilməz — xülasə görüşdən sonra yazılır")
     stage = stage or opp.stage
+    if stage == opp.stage == "lost" and lost_reason not in LOST_REASONS:   # artıq uduzulub — səbəb qalır
+        lost_reason, lost_note = opp.lost_reason_code, (lost_note or "").strip() or opp.lost_reason_note
     if stage not in pipeline_for(opp):
         raise CrmError("Bu fürsət növü üçün yanlış mərhələ")
     if stage == "lost" and lost_reason not in LOST_REASONS:

@@ -692,6 +692,12 @@ details[open] summary { margin-bottom: 6px; }
   border: 1px solid var(--line); border-top: 3px solid var(--mt); border-radius: 8px; padding: 5px 9px; }
 .mt-tag i { font: 600 10.5px var(--font); font-style: normal; text-transform: uppercase; letter-spacing: .06em; color: var(--mt); }
 .mt-next { margin: 8px 0 0; font-size: 13.5px; color: var(--tx2); }
+.mt-head a { font-weight: 600; }
+.mt-form { display: flex; flex-direction: column; gap: 6px; }
+.mt-form > .kw-f { flex: 0 0 auto; }
+.mt-form > .mc-btn-hero { align-self: flex-start; margin-top: 10px; }
+.od-card h2 .mt-filter { margin: 0 0 0 auto; }
+.od-card h2 .mt-filter a { min-height: 30px; font-size: 13px; }
 .mt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0 4px; }
 @media (max-width: 1100px) { .mt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .mt-grid { grid-template-columns: 1fr; } }

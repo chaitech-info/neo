@@ -108,13 +108,13 @@ T = {
 
 def _greeting(customer: str, lang: str) -> str:
     if lang == "en":
-        return (f"Dear {customer}, thank you for your trust. Based on your request, here are the menu packages "
-                "we have selected for you.")
+        return (f"Dear {customer}, thank you for your trust. Based on your request, we present our catering offer "
+                "prepared especially for you.")
     if lang == "ru":
-        return (f"Уважаемый {customer}, благодарим вас за доверие. По вашему запросу представляем подобранные "
-                "для вас пакеты меню.")
-    return (f"Hörmətli {customer}, bizə göstərdiyiniz etimada görə təşəkkür edirik. Sorğunuza əsasən sizin üçün "
-            "seçdiyimiz menyu paketlərini təqdim edirik.")
+        return (f"Уважаемый {customer}, благодарим вас за доверие. По вашему запросу представляем наше "
+                "предложение по питанию, специально подготовленное для вас.")
+    return (f"Hörmətli {customer}, bizə göstərdiyiniz etimada görə təşəkkür edirik. Sorğunuza əsasən, sizin üçün "
+            "xüsusi hazırlanmış qidalanma təklifimizi təqdim edirik.")
 
 
 def _offer_date(offer_id: str, snapshot: dict) -> str:
@@ -132,6 +132,15 @@ def _offer_date(offer_id: str, snapshot: dict) -> str:
 def az_upper(s: str) -> str:
     """Azərbaycan hərfləri ilə böyük hərf: "Digər" → "DİGƏR" (str.upper() "DIGƏR" verir), "ı" → "I"."""
     return s.replace("i", "İ").upper()
+
+
+def daily_label(label: str, lang: str) -> str:
+    """"Gündəlik seçim"də sayı olmayan maddə ("Çörək assortisi") digərləri kimi kiçik hərflə başlayır
+    ("2 əsas yemək", "çörək assortisi") — siyahıda yazılış eyni olsun (Askar)."""
+    if not label:
+        return label
+    head = op.az_lower(label[0]) if lang == "az" else label[0].lower()
+    return head + label[1:]
 
 
 def _number(value: Any) -> float | None:
@@ -417,7 +426,7 @@ class Sheet:
         if p.weekly:
             rows.append(("label", self.tx("daily")))
             for n, label in op.daily_selection(p, self.lang):
-                rows.append(("item", f"{n} {label}" if n else label))
+                rows.append(("item", f"{n} {label}" if n else daily_label(label, self.lang)))
             rows.append(("note", self.tx("see_week")))
             return rows
         for blk in p.blocks:

@@ -497,7 +497,7 @@ def test_sheet_design_follows_the_sample_offer_and_adds_the_weekly_menu(monkeypa
     logo = offer_sheet.white_logo("seaport-logo.png")                      # tünd fonda ağ loqo, fonu şəffaf
     assert logo.getSize() == offer_pdf._logo("seaport-logo.png").getSize()
     drawn = _texts(monkeypatch, lambda: offer_pdf.render(weekly, design="sheet"))
-    for text in ("Qiymət təklifi", "Azersun", "SP-20261021-002", "21.10.2026", "Menyu paketləri", "Həftəlik menyu",
+    for text in ("Qiymət təklifi", "Azersun", "SP-20261021-002", "xüsusi hazırlanmış", "21.10.2026", "Menyu paketləri", "Həftəlik menyu",
                  "Bazar ertəsi", "Cümə", "Mərcimək şorbası", "Qiymət xülasəsi", "6 AZN", "120 nəfər × 22 gün",
                  "15 840 AZN", "ISO 22000:2018", "Seaport Catering MMC"):
         assert text in drawn, text

@@ -118,14 +118,32 @@ def test_draft_route_prefills_form(factory, opp_id, monkeypatch):
     ("Əliyeva Aygün", "Hörmətli Aygün xanım,"),
     ("Məmmədov Anar Rəşid oğlu", "Hörmətli Anar bəy,"),
     ("Leyla Kamran qızı", "Hörmətli Leyla xanım,"),
-    ("Əli Həsənzadə", "Hörmətli Əli bəy / xanım,"),          # cinsi bilinmir — istifadəçi seçir
+    ("Əli Həsənzadə", "Hörmətli Əli bəy,"),                  # soyaddan bilinmir — addan (siyahı)
+    ("esger", "Hörmətli Esger bəy,"),                        # tək ad, kiçik hərflə — böyük hərf + siyahı
+    ("ilkin", "Hörmətli İlkin bəy,"),
+    ("Nərmin", "Hörmətli Nərmin xanım,"),
+    ("Səbinə Həsənzadə", "Hörmətli Səbinə xanım,"),
+    ("Zülfiqar", "Hörmətli Zülfiqar bəy,"),                   # siyahıda yox, AI yox — adın sonuna görə
+    ("Ofeliya", "Hörmətli Ofeliya xanım,"),
     ("", "Hörmətli cənab / xanım,"),
     (None, "Hörmətli cənab / xanım,"),
 ])
-def test_builtin_template_salutation(name, expected):
+def test_builtin_template_salutation(name, expected, monkeypatch):
     from app.outreach import letters
 
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    letters._ai_gender.cache_clear()
     assert letters.salutation(name) == expected
+    assert "bəy / xanım" not in letters.salutation(name or "x")               # həmişə biri seçilir
+
+
+def test_salutation_uses_the_chosen_address_and_asks_ai_for_unknown_names(monkeypatch):
+    from app.outreach import letters
+
+    assert letters.salutation("Rauf Əliyev", "xanım") == "Hörmətli Rauf xanım,"   # formdakı seçim üstündür
+    monkeypatch.setattr(letters, "_ai_gender", lambda first: "xanım")
+    assert letters.salutation("Zülfiqar") == "Hörmətli Zülfiqar xanım,"            # siyahıda yoxdur → AI
+    assert letters.salutation("Anar") == "Hörmətli Anar bəy,"                     # siyahıdakı ada AI lazım deyil
 
 
 def test_builtin_template_is_filled_without_ai_and_signed_as_the_template(factory, opp_id, monkeypatch):
@@ -149,6 +167,10 @@ def test_builtin_template_is_filled_without_ai_and_signed_as_the_template(factor
         assert text in page, text
     letter = page.split('<textarea name="body"', 1)[1].split("</textarea>", 1)[0]
     assert "Test Admin" not in letter and "Sales Support Team" in letter                # əməkdaşın imzası yox
+    page = client.post(f"/opportunities/{opp_id}/email/draft",
+                       data={"contact_id": str(contact_id), "language": "az", "template_id": letters.DEFAULT,
+                             "address": "xanım"}).text
+    assert "Hörmətli Rauf xanım," in page                                     # formda "Müraciət" seçimi
     body = letters.fill(letters.SEAPORT_INTRO, "Rauf Əliyev")["body"]
     signed = mail.with_signature(body, "Test Admin", letters.SEAPORT_INTRO.signature)
     assert mail.without_signature(signed) == body                             # "Yenidən yarat"-da imza ikiqat olmur

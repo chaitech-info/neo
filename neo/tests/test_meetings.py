@@ -84,6 +84,43 @@ def test_lost_needs_a_reason_and_the_form_keeps_what_was_typed(factory, opp_id):
         assert s.scalar(select(Task).where(Task.title == "Zəng et")) is None   # bağlanan fürsətə tapşırıq yox
 
 
+def test_meetings_page_records_a_meeting_for_a_picked_opportunity_and_lists_all(factory, opp_id):
+    """Satış → Görüşlər (menyunun sonunda): fürsəti seçib görüş yazmaq, bütün görüşlər bir siyahıda."""
+    client = TestClient(web.app)
+    page = client.get("/meetings").text
+    assert 'href="/meetings"' in page and "Hələ görüş yazılmayıb" in page
+    assert f'<option value="{opp_id}"' in page and "Sahil MMC" in page
+    menu = page.split('data-nav="sales"', 1)[1].split("</details>", 1)[0]
+    assert menu.rstrip().rsplit("<a ", 1)[1].startswith('href="/meetings"')           # Satış menyusunun sonu
+
+    today = crm.today().isoformat()
+    page = client.post("/meetings", data={"met_on": today, "summary": "Fürsət seçilmədən yazılan görüş xülasəsi."}).text
+    assert "hansı fürsətə" in page and "Fürsət seçilmədən yazılan" in page          # yazılan itmir
+
+    r = client.post("/meetings", data={"opportunity_id": str(opp_id), "met_on": today, "stage": "",
+                                       "summary": "Ofisdə görüşdük, menyu nümunəsi istədilər.", "probability": "40"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/meetings")
+    with factory() as s:
+        m, opp = s.scalar(select(Meeting)), s.get(Opportunity, opp_id)
+        assert (m.opportunity_id, m.stage_before, m.stage_after, m.probability) == (opp_id, "new", "new", 40)
+        assert opp.stage == "new" and opp.win_probability == 40                     # "dəyişmədi" — mərhələ qalır
+    listing = client.get("/meetings").text
+    assert "Ofisdə görüşdük" in listing and f'href="/opportunities/{opp_id}#meetings"' in listing
+    assert "Ofisdə görüşdük" in client.get("/meetings?who=me").text                  # yazan — test istifadəçisi
+    assert "Ofisdə görüşdük" in client.get(f"/opportunities/{opp_id}").text          # fürsət səhifəsində də
+
+
+def test_meeting_on_an_already_lost_opportunity_keeps_its_loss_reason(factory, opp_id):
+    with factory() as s:
+        crm.change_stage(s, s.get(Opportunity, opp_id), "lost", "price", "Baha")
+    r = _post(opp_id, met_on=crm.today().isoformat(), summary="Yenidən danışdıq, hələ qiymət uyğun deyil.")
+    assert r.status_code == 303
+    with factory() as s:
+        m, opp = s.scalar(select(Meeting)), s.get(Opportunity, opp_id)
+        assert (m.lost_reason_code, opp.stage, opp.lost_reason_code, opp.lost_reason_note) == ("price", "lost", "price", "Baha")
+
+
 @pytest.mark.parametrize("data, error", [
     ({"summary": "qısa"}, "xülasəsini yaz"),
     ({"met_on": "tomorrow"}, "gələcəkdə"),

@@ -24,7 +24,7 @@ from app.notify import notify
 from app.outreach import LANGUAGES, OutreachError, detect_language
 from app.outreach import letters, linkedin_comment, mail
 from app.db.models import (REPLY_STATUSES, Contact, InboundEmail, LeadRecord, LetterApproval, LetterApprovalFile,
-                           LetterTemplate, Opportunity, Organization, Outreach, Task, Tender, User)
+                           LetterTemplate, Meeting, Opportunity, Organization, Outreach, Task, Tender, User)
 
 router = APIRouter()
 
@@ -233,6 +233,7 @@ def _template(db, template_id: str, me: User) -> LetterTemplate | None:
 @router.post("/opportunities/{opp_id}/email/draft", dependencies=[Depends(verify_csrf)])
 def opportunity_email_draft(request: Request, opp_id: int, contact_id: str = Form(""), language: str = Form("az"),
                             template_id: str = Form(""), mailbox_id: str = Form(""), instructions: str = Form(""),
+                            address: str = Form(""),
                             to: str = Form(""), subject: str = Form(""), body: str = Form(""),
                             send_key: str = Form(""), approval_id: str = Form(""), files_from: str = Form(""),
                             me: User = Depends(REQUIRE["sales"])):
@@ -272,7 +273,7 @@ def opportunity_email_draft(request: Request, opp_id: int, contact_id: str = For
         try:
             if builtin and language == "az" and not revising:
                 # Hazır şablon olduğu kimi: AI-sız, yalnız müraciət sətri kontaktın adından
-                draft = letters.fill(builtin, contact.name if contact else None)
+                draft = letters.fill(builtin, contact.name if contact else None, address or None)
             else:
                 draft = mail.draft_email(
                     lead_title=lead.title if lead else opp.title, lead_text=lead.raw_text if lead else "",
@@ -629,23 +630,84 @@ def opportunity_add_meeting(request: Request, opp_id: int, met_on: str = Form(""
         if opp is None:
             return _go("/opportunities", err="Fürsət tapılmadı")
         try:
-            prob = probability.strip().rstrip("%").strip()
-            if prob and not prob.isdigit():
-                raise crm.CrmError("Ehtimal 0 ilə 100 arasında tam rəqəm olmalıdır")
-            try:
-                value = Decimal(expected_value.replace(",", ".").replace(" ", "")) if expected_value.strip() else None
-            except InvalidOperation:
-                raise crm.CrmError("Gözlənilən dəyər rəqəm olmalıdır") from None
-            crm.record_meeting(
-                db, opp, user_id=me.id, met_on=crm.parse_due(met_on), summary=summary, participants=participants,
-                stage=stage or None, decision_on=crm.parse_due(decision_on), lost_reason=lost_reason or None,
-                lost_note=lost_note, probability=int(prob) if prob else None, expected_value=value,
-                next_step=next_step, next_step_on=crm.parse_due(next_step_on))
+            _save_meeting(db, opp, me, form)
         except crm.CrmError as exc:
             db.rollback()
             return _render(request, "opportunity.html",
                            {**_opp_context(db, opp, me), "meeting_form": form, "page_error": str(exc)})
     return _go(path + "#meetings", msg="Görüşün xülasəsi yazıldı")
+
+
+def _save_meeting(db, opp: Opportunity, me: User, form: dict) -> None:
+    """Formdakı mətnlər → crm.record_meeting (fürsət səhifəsi və /meetings eyni yoldan keçir)."""
+    prob = (form.get("probability") or "").strip().rstrip("%").strip()
+    if prob and not prob.isdigit():
+        raise crm.CrmError("Ehtimal 0 ilə 100 arasında tam rəqəm olmalıdır")
+    raw_value = (form.get("expected_value") or "").replace(",", ".").replace(" ", "")
+    try:
+        value = Decimal(raw_value) if raw_value else None
+    except InvalidOperation:
+        raise crm.CrmError("Gözlənilən dəyər rəqəm olmalıdır") from None
+    crm.record_meeting(
+        db, opp, user_id=me.id, met_on=crm.parse_due(form.get("met_on")), summary=form.get("summary") or "",
+        participants=form.get("participants") or "", stage=form.get("stage") or None,
+        decision_on=crm.parse_due(form.get("decision_on")), lost_reason=form.get("lost_reason") or None,
+        lost_note=form.get("lost_note"), probability=int(prob) if prob else None, expected_value=value,
+        next_step=form.get("next_step") or "", next_step_on=crm.parse_due(form.get("next_step_on")))
+
+
+# --- Görüşlər (Satış → Görüşlər): bütün görüşlər bir yerdə + fürsəti seçib görüş yazmaq ---------------
+
+MEETING_PAGE_LIMIT = 200
+
+
+def _meetings_context(db, me: User, who: str, opp_id: str = "") -> dict:
+    q = (select(Meeting, Opportunity, Organization)
+         .join(Opportunity, Opportunity.id == Meeting.opportunity_id)
+         .outerjoin(Organization, Organization.id == Opportunity.organization_id))
+    if who == "me":
+        q = q.where(Meeting.user_id == me.id)
+    rows = db.execute(q.order_by(Meeting.met_on.desc(), Meeting.id.desc()).limit(MEETING_PAGE_LIMIT)).all()
+    # Seçim üçün fürsətlər: açıqlar əvvəl (son yenilənən yuxarıda), sonra bağlananlar
+    opps = db.execute(select(Opportunity, Organization)
+                      .outerjoin(Organization, Organization.id == Opportunity.organization_id)
+                      .order_by(Opportunity.stage.in_(tuple(crm.CLOSED_STAGES)), Opportunity.updated_at.desc())
+                      .limit(1000)).all()
+    users = _active_users(db)
+    return {"active": "meetings", "rows": rows, "who": who, "opp_choices": opps, "picked": opp_id,
+            "users": {u.id: u for u in users}, "stages": crm.PIPELINE, "stage_names": crm.STAGE_NAMES,
+            "lost_reasons": crm.LOST_REASON_NAMES, "today": crm.today(),
+            "opened": {o.id: crm.baku_date(o.created_at) for _, o, _ in rows if o.created_at}}
+
+
+@router.get("/meetings")
+def meetings_page(request: Request, who: str = "all", opp: str = "", me: User = Depends(REQUIRE["viewer"])):
+    with security.SessionLocal() as db:
+        return _render(request, "meetings.html", _meetings_context(db, me, who if who == "me" else "all", opp))
+
+
+@router.post("/meetings", dependencies=[Depends(verify_csrf)])
+def meetings_add(request: Request, opportunity_id: str = Form(""), met_on: str = Form(""),
+                 participants: str = Form(""), summary: str = Form(""), stage: str = Form(""),
+                 decision_on: str = Form(""), lost_reason: str = Form(""), lost_note: str = Form(""),
+                 probability: str = Form(""), expected_value: str = Form(""), next_step: str = Form(""),
+                 next_step_on: str = Form(""), me: User = Depends(REQUIRE["sales"])):
+    """Görüşü ayrıca səhifədən yazmaq: əvvəl fürsət seçilir, qalanı fürsət səhifəsindəki kimidir."""
+    form = {"met_on": met_on, "participants": participants, "summary": summary, "stage": stage,
+            "decision_on": decision_on, "lost_reason": lost_reason, "lost_note": lost_note,
+            "probability": probability, "expected_value": expected_value, "next_step": next_step,
+            "next_step_on": next_step_on}
+    with security.SessionLocal() as db:
+        opp = db.get(Opportunity, int(opportunity_id)) if opportunity_id.isdigit() else None
+        try:
+            if opp is None:
+                raise crm.CrmError("Görüşün hansı fürsətə aid olduğunu seç")
+            _save_meeting(db, opp, me, form)
+        except crm.CrmError as exc:
+            db.rollback()
+            return _render(request, "meetings.html", {**_meetings_context(db, me, "all", opportunity_id),
+                                                      "meeting_form": form, "page_error": str(exc)})
+    return _go("/meetings", msg="Görüşün xülasəsi yazıldı")
 
 
 @router.post("/opportunities/{opp_id}/linkedin-comment", dependencies=[Depends(verify_csrf)])

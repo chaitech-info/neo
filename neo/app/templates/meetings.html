@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Görüşlər — Neo{% endblock %}
+{% block main_class %}mc mc-kw mc-opp{% endblock %}
+{% block content %}
+  {% from "_meetings.html" import meeting_item, meeting_fields %}
+  {% set can_edit = has_role(request.state.user, 'sales') %}
+  {% set f = meeting_form or {} %}
+
+  <header class="ld-head">
+    <h1 class="mc-title">Görüşlər</h1>
+    <p class="ld-sub">Şirkətin əməkdaşları ilə canlı görüşdən sonra qısa xülasəni burada yaz: fürsəti seç, nə danışıldığını və dörd göstəricini qeyd et. Görüş fürsətin səhifəsində də görünür.</p>
+  </header>
+
+  {% if can_edit %}
+  <section class="od-card" id="new">
+    <h2>Görüşün xülasəsini yaz</h2>
+    <form method="post" action="/meetings" class="mt-form">
+      {{ csrf_field(request) }}
+      <label class="kw-f">Fürsət (şirkət)
+        <select name="opportunity_id" required>
+          <option value="">— fürsəti seç —</option>
+          {% for o, org in opp_choices %}
+          <option value="{{ o.id }}" {% if picked == o.id|string %}selected{% endif %}>{{ (org.name if org else o.title)[:90] }} — {{ stage_names[o.stage] }} (#{{ o.id }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if not opp_choices %}<p class="od-hint">Hələ fürsət yoxdur — lead-i “Təsdiqlə” et, fürsət yaranacaq.</p>{% endif %}
+      {{ meeting_fields(f, stages, stage_names, lost_reasons, today) }}
+      <p class="od-hint">Tender fürsətində “Əlaqə saxlanılıb” və “Danışıqlar” mərhələləri yoxdur.</p>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="od-card" id="list">
+    <h2>Keçirilən görüşlər <em>{{ rows|length }}</em>
+      <span class="ld-filter mt-filter" role="group" aria-label="Kimin">
+        <a class="{{ 'on' if who != 'me' else '' }}" href="/meetings?who=all#list">Hamısı</a>
+        <a class="{{ 'on' if who == 'me' else '' }}" href="/meetings?who=me#list">Mənimkilər</a>
+      </span>
+    </h2>
+    {% if rows %}
+    <ul class="mt-list">
+      {% for m, o, org in rows %}{{ meeting_item(m, stage_names, lost_reasons, users, opened.get(o.id), o.currency, o, org) }}{% endfor %}
+    </ul>
+    {% else %}
+      <p class="od-empty">{{ 'Sən hələ görüş yazmamısan.' if who == 'me' else 'Hələ görüş yazılmayıb.' }}</p>
+    {% endif %}
+  </section>
+{% endblock %}
