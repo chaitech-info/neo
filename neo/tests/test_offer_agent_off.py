@@ -43,3 +43,25 @@ def test_agent_off_hides_the_form_and_creates_nothing(app_db, monkeypatch):
     r = c.post("/api/offers", json=dict(brand="seaport", message="Azersun 120 nəfər", package_id="standart"))
     assert r.status_code == 503 and "söndürülüb" in r.json()["error"]
     assert called == []                                                              # agentə heç nə getmir
+
+
+def test_pdf_link_shows_a_page_when_the_agent_lost_the_offer(app_db, monkeypatch):
+    def gone(offer_id, client=None):
+        raise agent.error_for_status(404)
+    monkeypatch.setattr(agent, "get_offer", gone)
+    with app_db() as s:
+        s.add(OfferRecord(offer_id="SP-20261128-001", brand="seaport", customer_name="FMTP"))
+        s.commit()
+    c = TestClient(web.app)
+    page = c.get("/api/offers/SP-20261128-001/pdf", headers={"accept": "text/html"})
+    assert page.status_code == 404 and page.headers["content-type"].startswith("text/html")
+    assert "agentində artıq yoxdur" in page.text and "/tools/offers" in page.text
+    api = c.get("/api/offers/SP-20261128-001/pdf", headers={"accept": "application/json"})
+    assert api.json() == {"error": "Belə brend və ya təklif tapılmadı."}           # API cavabı dəyişmir
+
+    def down(offer_id, client=None):
+        raise agent.error_for_status(502)
+    monkeypatch.setattr(agent, "get_offer", down)
+    monkeypatch.setattr(agent, "get_offer_pdf", down)
+    page = c.get("/api/offers/SP-20261128-001/pdf", headers={"accept": "text/html"})
+    assert page.status_code == 502 and "Agent cavab verə bilmədi" in page.text

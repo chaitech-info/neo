@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Təklifin PDF-i — Neo{% endblock %}
+{% block main_class %}mc mc-kw mc-offers{% endblock %}
+{% block content %}
+  <header class="ld-head">
+    <h1 class="mc-title">{{ offer_id }}</h1>
+    <p class="ld-sub">Təklifin PDF-i açılmadı.</p>
+  </header>
+  <p class="flash error" role="alert">{{ message }}</p>
+  <p><a class="mc-btn" href="/tools/offers">Qiymət təklifinə qayıt</a></p>
+{% endblock %}

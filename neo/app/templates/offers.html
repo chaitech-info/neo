@@ -4,7 +4,7 @@
 {% block content %}
   <header class="ld-head">
     <h1 class="mc-title">Qiymət təklifi</h1>
-    <p class="ld-sub">Müştərinin sorğusunu yapışdır. Agent hazır paketlərdən seçir və PDF təklif hazırlayır.</p>
+    <p class="ld-sub">{% if agent_enabled %}Müştərinin sorğusunu yapışdır. Agent hazır paketlərdən seçir və PDF təklif hazırlayır.{% else %}Yaradılmış təkliflərin tarixçəsi.{% endif %}</p>
   </header>
 
   {# Agent söndürülüb (offer_routes.AGENT_ENABLED = False): sorğu forması, nəticə paneli və onların skripti göstərilmir. #}

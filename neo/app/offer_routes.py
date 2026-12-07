@@ -265,7 +265,7 @@ def _known_offer(offer_id: str) -> bool:
 
 
 @router.get("/api/offers/{offer_id}/pdf")
-def offers_pdf(offer_id: str, pictures: str = "", design: str = "", lang: str = "",
+def offers_pdf(request: Request, offer_id: str, pictures: str = "", design: str = "", lang: str = "",
                me: User = Depends(REQUIRE["sales"])):
     record = _offer_record(offer_id)
     if record is None:
@@ -283,15 +283,27 @@ def offers_pdf(offer_id: str, pictures: str = "", design: str = "", lang: str = 
                                 lang if lang in LANGUAGES else (record.language or "az"))
         pdf = render_pdf(snapshot, with_pictures, design, offer_price.load_exclude(record.menu_exclude))
     except agent.OfferAgentError as exc:
-        return _agent_error(exc)
+        return _pdf_error(request, offer_id, exc)
     except Exception:
         log.exception("offer_pdf_render_failed", offer_id=offer_id)
         try:
             pdf = agent.get_offer_pdf(offer_id)
         except agent.OfferAgentError as exc:
-            return _agent_error(exc)
+            return _pdf_error(request, offer_id, exc)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{offer_id}.pdf"'})
+
+
+def _pdf_error(request: Request, offer_id: str, exc: agent.OfferAgentError):
+    """"PDF-i aç" linki brauzerdə yeni pəncərədə açılır — xam JSON əvəzinə səhifə göstərilir. Agent təklifi
+    tanımırsa (404), onun məlumatı agentdə artıq yoxdur: PDF Neo-da yenidən qurula bilmir."""
+    if "text/html" not in request.headers.get("accept", ""):
+        return _agent_error(exc)
+    message = ("Bu təklifin məlumatı qiymət təklifi agentində artıq yoxdur, ona görə PDF qurula bilmir. "
+               "Agent bərpa olunanda təklifi yenidən yaratmaq lazımdır." if exc.status == 404 else exc.message)
+    return request.app.state.templates.TemplateResponse(
+        request, "offer_unavailable.html", {"request": request, "active": "offers", "offer_id": offer_id, "message": message},
+        status_code=exc.status)
 
 
 @router.post("/api/offers/{offer_id}/design")
