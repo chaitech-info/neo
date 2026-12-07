@@ -81,7 +81,9 @@ def _request(method: str, path: str, *, admin: bool = False, json: Any = None, p
         log.warning("offer_agent_unreachable", path=path, error=type(exc).__name__)
         raise OfferAgentError("Agentə qoşulmaq alınmadı. Bir az sonra yenidən cəhd edin.", 502)
     if resp.status_code >= 400:
-        log.warning("offer_agent_error", path=path, status=resp.status_code)
+        # Agentin öz izahı (məs. {"detail": "..."}) loga düşür — 5xx-in səbəbini Modal-a girmədən görmək üçün.
+        # Açar cavabda olmur; mətn qısaldılır. İstifadəçiyə yenə də ümumi mesaj gedir.
+        log.warning("offer_agent_error", path=path, status=resp.status_code, detail=resp.text[:500])
         raise error_for_status(resp.status_code)
     return resp
 
