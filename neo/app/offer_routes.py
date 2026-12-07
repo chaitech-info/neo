@@ -30,9 +30,9 @@ router = APIRouter()
 HISTORY_LIMIT = 50
 MAX_PACKAGES = 200
 MAX_LEAD_TEXT = agent.MAX_MESSAGE_LENGTH
-# Qiymət təklifi agenti söndürülüb (2026-12-07): səhifədə sorğu forması gizlədilir, /api/offers yeni təklif
-# yaratmır. Tarixçə və köhnə təkliflərin PDF-i işləyir. Geri qaytarmaq üçün: True.
-AGENT_ENABLED = False
+# Qiymət təklifi agenti: False — səhifədə sorğu forması gizlədilir, /api/offers yeni təklif yaratmır
+# (tarixçə və köhnə təkliflərin PDF-i işləyir). 2026-12-07 söndürülmüşdü, həmin gün yenidən açıldı.
+AGENT_ENABLED = True
 LANGUAGES = {"az": "Azərbaycanca", "en": "English"}   # rusca istifadə olunmur (PDF modulu onu hələ də bacarır)
 
 
