@@ -30,6 +30,9 @@ router = APIRouter()
 HISTORY_LIMIT = 50
 MAX_PACKAGES = 200
 MAX_LEAD_TEXT = agent.MAX_MESSAGE_LENGTH
+# Qiymət təklifi agenti söndürülüb (2026-12-07): səhifədə sorğu forması gizlədilir, /api/offers yeni təklif
+# yaratmır. Tarixçə və köhnə təkliflərin PDF-i işləyir. Geri qaytarmaq üçün: True.
+AGENT_ENABLED = False
 LANGUAGES = {"az": "Azərbaycanca", "en": "English"}   # rusca istifadə olunmur (PDF modulu onu hələ də bacarır)
 
 
@@ -170,6 +173,8 @@ def _request_text(raw: dict) -> str:
 @router.post("/api/offers")
 async def offers_create(request: Request, me: User = Depends(REQUIRE["sales"]),
                   _csrf: None = Depends(verify_csrf_header)):
+    if not AGENT_ENABLED:
+        return _error("Qiymət təklifi agenti müvəqqəti söndürülüb", 503)
     raw = await _body(request)
     try:
         body = agent.validate_offer_request(raw)
@@ -356,6 +361,7 @@ def offers_page(request: Request, lead: str = "", brand: str = "seaport", me: Us
         "brand": brand if brand in agent.BRANDS else "seaport", "history": history, "prefill": prefill,
         "csrf": csrf_token(request), "can_manage": security.has_role(me, "admin"),
         "languages": LANGUAGES,
+        "agent_enabled": AGENT_ENABLED,
         "designs": [{"code": d.code, "name": d.name, "hint": d.hint, "swatch": d.swatch}
                     for d in offer_pdf.DESIGNS.values()],
     })

@@ -7,6 +7,11 @@
     <p class="ld-sub">Müştərinin sorğusunu yapışdır. Agent hazır paketlərdən seçir və PDF təklif hazırlayır.</p>
   </header>
 
+  {# Agent söndürülüb (offer_routes.AGENT_ENABLED = False): sorğu forması, nəticə paneli və onların skripti göstərilmir. #}
+  {% if not agent_enabled %}
+  <p class="flash info" role="status">Qiymət təklifi agenti müvəqqəti söndürülüb — yeni təklif yaratmaq olmur. Əvvəlki təkliflər aşağıdakı tarixçədədir.</p>
+  {% else %}
+
   <div class="of-grid">
     <section class="of-card" aria-labelledby="of-form-h">
       <h2 id="of-form-h" class="sr">Sorğu</h2>
@@ -109,6 +114,7 @@
       </div>
     </section>
   </div>
+  {% endif %}
 
   <section class="kw-sec" aria-labelledby="of-hist-h">
     <h2 id="of-hist-h">Tarixçə <em id="of-hist-n">{{ history|length }}</em></h2>
@@ -132,6 +138,7 @@
     </div>
   </section>
 
+  {% if agent_enabled %}
   <script>
   (function () {
     var CSRF = {{ csrf|tojson }};
@@ -405,4 +412,5 @@
     view('of-empty');
   })();
   </script>
+  {% endif %}
 {% endblock %}

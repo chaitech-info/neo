@@ -28,6 +28,15 @@ def no_starter_photos(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def offer_agent_enabled(monkeypatch):
+    """Agent production-da söndürülüb (offer_routes.AGENT_ENABLED); təklif axınının testləri onu açıq sayır.
+    Söndürülmüş halı tests/test_offer_agent_off.py yoxlayır."""
+    from app import offer_routes
+
+    monkeypatch.setattr(offer_routes, "AGENT_ENABLED", True)
+
+
+@pytest.fixture(autouse=True)
 def no_real_offer_agent_packages(monkeypatch):
     """Təklif PDF-i paketin təsvirini agentdən soruşur (offer_routes.with_descriptions) — testlər real agentə
     getməsin: defolt olaraq paket yoxdur. Təsviri yoxlayan test bunu öz monkeypatch-i ilə əvəz edir;
